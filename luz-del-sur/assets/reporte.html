@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi luz en números</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#070914; --ink:#f6f3ea; --mute:#a9aec9; --gold:#f2c14e;
+    --energia:#ffd23f; --igv:#7c8cff; --fijo:#3ddbd9; --otros:#b8b8d1; --evitable:#ff5a5f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Sora","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  #stage{position:relative;height:100vh;height:100svh;overflow:hidden;cursor:pointer;user-select:none;background:var(--bg)}
+  #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+  /* capas de acabado: velo para el texto, viñeta y grano */
+  #scrim{position:absolute;inset:0;pointer-events:none;z-index:2;
+    background:linear-gradient(90deg,rgba(7,9,20,.88) 0%,rgba(7,9,20,.55) 30%,rgba(7,9,20,0) 55%)}
+  #vig{position:absolute;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(120% 95% at 50% 55%,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
+  #grain{position:absolute;inset:-50%;pointer-events:none;z-index:6;opacity:.07;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    animation:grain 1.1s steps(6) infinite}
+  @keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-4%,3%)}40%{transform:translate(3%,-5%)}60%{transform:translate(-2%,4%)}80%{transform:translate(5%,2%)}100%{transform:translate(0,0)}}
+  #dip{position:absolute;inset:0;background:#04050b;opacity:0;pointer-events:none;z-index:3}
+  .progress{position:absolute;top:16px;left:5%;right:5%;display:flex;gap:6px;z-index:7}
+  .progress i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden}
+  .progress i b{display:block;height:100%;background:var(--gold);transform:scaleX(0);transform-origin:left}
+  .slide{position:absolute;left:0;top:0;padding:76px 0 0 6vw;width:min(44vw,620px);visibility:hidden;z-index:5;pointer-events:none}
+  .slide.on{visibility:visible}
+  .kicker{margin:0 0 16px;font-size:clamp(12px,1.1vw,15px);letter-spacing:.22em;text-transform:uppercase;color:var(--gold);font-weight:600;
+    display:flex;align-items:center;gap:12px}
+  .kicker::before{content:"";width:28px;height:1px;background:var(--gold);opacity:.8;flex:none}
+  .slide h1{margin:0 0 20px;font-size:clamp(34px,4.9vw,74px);line-height:1.03;font-weight:700;letter-spacing:-.03em;
+    text-shadow:0 2px 30px rgba(0,0,0,.55)}
+  .slide h1 em{font-style:normal;color:var(--gold);display:inline-block;white-space:nowrap;text-shadow:0 0 34px rgba(242,193,78,.35)}
+  .slide h1 em.red{color:var(--evitable);text-shadow:0 0 34px rgba(255,90,95,.4)}
+  .sub{margin:0;font-size:clamp(15px,1.5vw,21px);line-height:1.45;color:var(--mute);font-weight:300;text-wrap:pretty;text-shadow:0 1px 14px rgba(0,0,0,.7)}
+  .sub strong{color:var(--ink);font-weight:600;white-space:nowrap}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .chip{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(10,12,26,.6);
+    border:1px solid rgba(255,255,255,.1);font-size:clamp(12px,1.1vw,15px);backdrop-filter:blur(6px)}
+  .chip u{width:9px;height:9px;border-radius:50%;display:block}
+  #labels{position:absolute;inset:0;pointer-events:none;z-index:4}
+  .lab{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:600;font-size:clamp(11px,1.05vw,15px);
+    font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 14px rgba(0,0,0,.9);opacity:0}
+  .lab.dim{color:var(--mute);font-weight:400;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(10px,.9vw,13px)}
+  #hint{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:11px;letter-spacing:.08em;color:rgba(255,255,255,.32);z-index:7;pointer-events:none}
+  #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:8vw;text-align:center;color:var(--mute);z-index:8}
+  @media (max-aspect-ratio: 1/1){
+    #scrim{background:linear-gradient(180deg,rgba(7,9,20,.92) 0%,rgba(7,9,20,.6) 26%,rgba(7,9,20,0) 46%)}
+    .slide{width:100%;padding:9.5vh 7vw 0}
+    .slide h1{font-size:clamp(32px,9.6vw,68px)}
+    .sub{font-size:clamp(15px,4vw,22px)}
+    .kicker{font-size:clamp(11px,2.9vw,15px)}
+    .lab{font-size:clamp(11px,2.9vw,15px)}
+    .lab.dim{font-size:clamp(9px,2.4vw,12px)}
+    .chip{font-size:clamp(11px,2.9vw,14px)}
+    .progress{top:3.2vh;left:6%;right:6%}
+    #hint{bottom:3vh}
+  }
+  #resumen{max-width:980px;margin:0 auto;padding:56px 20px 80px}
+  #resumen h2{font-size:28px;margin:0 0 6px}
+  #resumen h3{font-size:18px;margin:36px 0 10px;color:var(--gold)}
+  #resumen p.nota{color:var(--mute);margin:0 0 20px;line-height:1.5}
+  .scroll{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+  th,td{padding:9px 10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--mute);font-weight:400;font-size:13px}
+  tfoot td{font-weight:700;border-bottom:0}
+  #resumen ul{margin:0;padding-left:20px;line-height:1.75}
+  #resumen li.aviso{color:var(--evitable)}
+  footer{color:var(--mute);font-size:13px;margin-top:40px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="dip"></div>
+  <div id="scrim"></div>
+  <div id="vig"></div>
+  <div id="labels"></div>
+  <div id="slides"></div>
+  <div id="grain"></div>
+  <div class="progress" id="progress"></div>
+  <div id="hint">toca para avanzar · ← → · espacio pausa</div>
+  <div id="err"></div>
+</div>
+<main id="resumen"></main>
+
+<script id="datos" type="application/json">__DATOS__</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/BokehShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/FXAAShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/BokehPass.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+(function(){
+"use strict";
+var IGV=0.18, MES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+var TIPOS=['energia','igv','fijo','otros','evitable'];
+var NOMBRE={energia:'Energía',igv:'IGV',fijo:'Cargos fijos y alumbrado',otros:'Otros conceptos',evitable:'Por pagar tarde'};
+var COLOR={energia:0xffd23f,igv:0x7c8cff,fijo:0x3ddbd9,otros:0xb8b8d1,evitable:0xff5a5f};
+function fmt(n,d){d=d==null?2:d;return n.toLocaleString('es-PE',{minimumFractionDigits:d,maximumFractionDigits:d})}
+function S(n,d){return 'S/\u00a0'+fmt(n,d)}
+function norm(s){return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')}
+function tipo(nombre){var n=norm(nombre);
+  if(/consumo de energ|energia activa|cargo por energ/.test(n))return 'energia';
+  if(/\bigv\b|i\.g\.v/.test(n))return 'igv';
+  if(/corte|reconexi|interes|morator/.test(n))return 'evitable';
+  if(/cargo fijo|mant|alumbrado/.test(n))return 'fijo';
+  return 'otros';}
+function $(s){return document.querySelector(s)}
+function fail(msg){var e=$('#err');e.style.display='flex';e.textContent=msg}
+
+/* ---------- 1. Datos y cálculo (única fuente de las cifras) ---------- */
+var D;
+try{
+  var raw=$('#datos').textContent.trim();
+  if(raw.indexOf('__')===0)throw new Error('Este es el molde vacío: faltan los datos de los recibos.');
+  D=JSON.parse(raw);
+  if(!D.recibos||!D.recibos.length)throw new Error('No hay recibos en los datos.');
+}catch(e){fail(e.message);return}
+
+var R=D.recibos.slice().sort(function(a,b){return a.mes<b.mes?-1:1}).map(function(r){
+  var dias=Math.max(1,Math.round((new Date(r.hasta)-new Date(r.desde))/864e5));
+  var b={energia:0,igv:0,fijo:0,otros:0,evitable:0},suma=0,rural=0;
+  (r.conceptos||[]).forEach(function(c){
+    var t=tipo(c.nombre);suma+=c.importe;
+    if(t==='evitable'&&c.afecto_igv){b.evitable+=c.importe*(1+IGV);b.igv-=c.importe*IGV}
+    else b[t]+=c.importe;
+    if(/electrificaci/.test(norm(c.nombre)))rural+=c.importe;
+  });
+  var avisos=[];
+  if(Math.abs(suma-r.total_mes)>0.06)avisos.push('los conceptos suman '+S(suma)+' y el total del mes dice '+S(r.total_mes));
+  if(Math.abs(r.kwh*r.precio_kwh-b.energia)>0.06)avisos.push('kWh × precio da '+S(r.kwh*r.precio_kwh)+' y la energía dice '+S(b.energia));
+  var m=+r.mes.slice(5,7)-1;
+  return {mes:r.mes,lab:MES[m],largo:MES[m]+' '+r.mes.slice(0,4),dias:dias,kwh:r.kwh,precio:r.precio_kwh,total:r.total_mes,
+          energia:b.energia,b:b,rural:rural,avisos:avisos,porDia:r.total_mes/dias,kwhDia:r.kwh/dias};
+});
+var n=R.length, T={total:0,kwh:0,dias:0,b:{energia:0,igv:0,fijo:0,otros:0,evitable:0}};
+R.forEach(function(r){T.total+=r.total;T.kwh+=r.kwh;T.dias+=r.dias;TIPOS.forEach(function(t){T.b[t]+=r.b[t]})});
+T.porDia=T.total/T.dias; T.kwhDia=T.kwh/T.dias; T.promMes=T.total/n; T.promKwh=T.kwh/n;
+function arg(f,sign){return R.reduce(function(a,r){return sign*f(r)>sign*f(a)?r:a},R[0])}
+var kMax=arg(function(r){return r.kwh},1), kMin=arg(function(r){return r.kwh},-1);
+var dMax=arg(function(r){return r.porDia},1), dMin=arg(function(r){return r.porDia},-1);
+var first=R[0], last=R[n-1];
+var pct=(last.precio/first.precio-1)*100;
+var marginal=last.precio*(1+IGV)+(last.kwh?last.rural/last.kwh:0);
+var sumB=TIPOS.reduce(function(a,t){return a+Math.max(0,T.b[t])},0);
+var share={};TIPOS.forEach(function(t){share[t]=Math.max(0,T.b[t])/sumB*100});
+/* 100 monedas, reparto por mayor residuo */
+var coinsN={},resto=[],acc=0;
+TIPOS.forEach(function(t){coinsN[t]=Math.floor(share[t]);acc+=coinsN[t];resto.push([share[t]-coinsN[t],t])});
+resto.sort(function(a,b){return b[0]-a[0]});for(var q=0;acc<100;q++,acc++)coinsN[resto[q%5][1]]++;
+var periodo=first.largo+(n>1?' – '+last.largo:'');
+var empresa=D.empresa||'Mi recibo de luz';
+
+/* ---------- 2. Resumen en texto (también lo lee Claude) ---------- */
+(function(){
+  var h='<h2>Resumen</h2><p class="nota">'+empresa+' · '+periodo+' · '+n+' recibo'+(n>1?'s':'')+
+    (D.tarifa?' · tarifa '+D.tarifa:'')+'. Solo cuenta lo facturado en cada mes: no incluye deuda de meses anteriores.</p>';
+  h+='<div class="scroll"><table><thead><tr><th>Mes</th><th>Días</th><th>kWh</th><th>kWh/día</th><th>Precio kWh</th><th>Energía</th><th>Total del mes</th><th>S/ por día</th></tr></thead><tbody>';
+  R.forEach(function(r){h+='<tr><td>'+r.largo+'</td><td>'+r.dias+'</td><td>'+fmt(r.kwh,1)+'</td><td>'+fmt(r.kwhDia,1)+'</td><td>'+fmt(r.precio,4)+'</td><td>'+fmt(r.energia)+'</td><td>'+fmt(r.total)+'</td><td>'+fmt(r.porDia)+'</td></tr>'});
+  h+='</tbody><tfoot><tr><td>Total</td><td>'+T.dias+'</td><td>'+fmt(T.kwh,1)+'</td><td>'+fmt(T.kwhDia,1)+'</td><td></td><td>'+fmt(T.b.energia)+'</td><td>'+fmt(T.total)+'</td><td>'+fmt(T.porDia)+'</td></tr></tfoot></table></div>';
+  h+='<h3>Datos clave</h3><ul>';
+  h+='<li>Gasto por día: '+S(T.porDia)+' ('+S(T.total)+' en '+T.dias+' días).</li>';
+  h+='<li>Promedio mensual: '+S(T.promMes)+' y '+fmt(T.promKwh,1)+' kWh.</li>';
+  if(n>1){
+    h+='<li>Mes de mayor consumo: '+kMax.largo+' con '+fmt(kMax.kwh,1)+' kWh. Menor: '+kMin.largo+' con '+fmt(kMin.kwh,1)+' kWh.</li>';
+    h+='<li>Día más caro: '+S(dMax.porDia)+' ('+dMax.largo+'). Día más barato: '+S(dMin.porDia)+' ('+dMin.largo+').</li>';
+    h+='<li>Precio del kWh: de '+fmt(first.precio,4)+' a '+fmt(last.precio,4)+' ('+(pct>=0?'+':'')+fmt(pct,1)+'%).</li>';
+  }
+  h+='<li>Costo de cada kWh adicional, con impuestos: '+S(marginal)+'.</li>';
+  h+='<li>De cada S/ 100: '+TIPOS.map(function(t){return NOMBRE[t].toLowerCase()+' '+fmt(share[t],1)}).join(' · ')+'.</li>';
+  h+='<li>Cargos por pagar tarde (cortes, reconexiones e intereses, con IGV): '+S(T.b.evitable)+'.</li>';
+  R.forEach(function(r){r.avisos.forEach(function(a){h+='<li class="aviso">Revisar '+r.largo+': '+a+'.</li>'})});
+  h+='</ul><footer>Hecho con Claude y el skill luz-del-sur de @martinenlasnubes. Las cifras salen de tus propios recibos.</footer>';
+  $('#resumen').innerHTML=h;
+})();
+
+
+if(!window.THREE||!window.gsap){fail('No se pudo cargar la animación (¿sin internet?). El resumen está más abajo.');return}
+
+/* =====================================================================
+   3. ESCENA: mesa oscura, luz de estudio, materiales físicos
+   ===================================================================== */
+var stageEl=$('#stage'),canvas=$('#gl'),BG=0x070914;
+var RAW=D.recibos.slice().sort(function(a,b){return a.mes<b.mes?-1:1});
+var MESL=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SETIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,powerPreference:'high-performance'});
+var PR=Math.min(window.devicePixelRatio||1,1.5);
+function LIN(hex){return new THREE.Color(hex).convertSRGBToLinear()}
+renderer.setPixelRatio(PR);renderer.setClearColor(LIN(BG),1);
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+var scene=new THREE.Scene();scene.fog=new THREE.Fog(BG,15,40);scene.fog.color.copy(LIN(BG));
+var camera=new THREE.PerspectiveCamera(35,1,.1,120);
+
+/* entorno para reflejos: tres "softbox" como en un set de producto */
+(function(){
+  var pm=new THREE.PMREMGenerator(renderer),es=new THREE.Scene();es.background=new THREE.Color(0x04050a);
+  function soft(hex,k,x,y,z,w,h){var c=new THREE.Color(hex).multiplyScalar(k);
+    var m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}));
+    m.position.set(x,y,z);m.lookAt(0,0,0);es.add(m)}
+  soft(0xffe9c8,4.2,-7,8,6,7,7);     /* principal, cálida */
+  soft(0x9db6ff,1.5,9,3,1,4,9);    /* relleno, fría */
+  soft(0xffffff,2.6,1,7,-9,12,3);    /* contraluz */
+  soft(0x1a2040,1,0,-8,0,30,30);   /* rebote del piso */
+  scene.environment=pm.fromScene(es,.035).texture;pm.dispose();
+})();
+
+/* luces: principal con sombra suave, relleno y contraluz */
+var key=new THREE.SpotLight(0xffe4bd,1.7,70,.5,1,1);key.position.set(-6.5,12,8.5);key.target.position.set(0,1,0);
+key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.bias=-.0008;key.shadow.normalBias=.045;key.shadow.camera.near=3;key.shadow.camera.far=40;
+scene.add(key,key.target);
+scene.add(new THREE.HemisphereLight(0x8ea6ff,0x06070d,.16));
+var rim=new THREE.DirectionalLight(0xa9c4ff,1.15);rim.position.set(7,5,-9);scene.add(rim);
+
+/* texturas procedurales: imperfecciones de superficie */
+function noiseTex(size,lo,hi,rep){var c=document.createElement('canvas');c.width=c.height=size;var x=c.getContext('2d'),im=x.createImageData(size,size);
+  for(var i=0;i<im.data.length;i+=4){var v=lo+Math.random()*(hi-lo);if(Math.random()<.012)v=Math.min(255,v+70);im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}
+  x.putImageData(im,0,0);x.globalAlpha=.5;x.filter='blur(1.2px)';x.drawImage(c,0,0);
+  var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);return t}
+var roughN=noiseTex(256,120,215,2),paperN=noiseTex(256,90,170,3),floorN=noiseTex(256,95,165,26);
+var ANISO=renderer.capabilities.getMaxAnisotropy();
+
+var floor=new THREE.Mesh(new THREE.PlaneGeometry(140,140),new THREE.MeshLambertMaterial({color:0x1b1c24,map:floorN}));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+
+function metal(hex,o){o=o||{};return new THREE.MeshPhysicalMaterial({color:hex,metalness:o.metal==null?.92:o.metal,roughness:o.rough==null?.34:o.rough,
+  roughnessMap:roughN,clearcoat:o.coat==null?.35:o.coat,clearcoatRoughness:.3,envMapIntensity:o.env==null?1.15:o.env,
+  emissive:o.emissive||0x000000,emissiveIntensity:o.ei||0})}
+function shadow(m){m.castShadow=true;m.receiveShadow=true;return m}
+/* sombra de contacto: mancha suave bajo cada objeto */
+var blobTex=(function(){var c=document.createElement('canvas');c.width=c.height=128;var x=c.getContext('2d'),g=x.createRadialGradient(64,64,4,64,64,64);
+  g.addColorStop(0,'rgba(0,0,0,.85)');g.addColorStop(.55,'rgba(0,0,0,.35)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)})();
+function contact(g,x,z,sx,sz){var m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false,opacity:.9}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,.006,z);m.scale.set(sx,sz,1);m.renderOrder=1;g.add(m);return m}
+
+var groups=[];function G(){var g=new THREE.Group();g.visible=false;scene.add(g);groups.push(g);return g}
+
+/* etiquetas HTML ancladas a puntos 3D */
+var labs=[],labRoot=$('#labels'),V=new THREE.Vector3();
+function label(group,text,fn,dim){var el=document.createElement('div');el.className='lab'+(dim?' dim':'');el.textContent=text;labRoot.appendChild(el);
+  var l={el:el,g:group,fn:fn,o:0};labs.push(l);return l}
+
+/* polvo en el aire: pocas motas, lentas */
+var dust=(function(){var N=70,p=new Float32Array(N*3);for(var i=0;i<N;i++){p[i*3]=(Math.random()-.5)*16;p[i*3+1]=.4+Math.random()*6;p[i*3+2]=(Math.random()-.5)*10}
+  var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));
+  var m=new THREE.Points(g,new THREE.PointsMaterial({color:0xffe6b0,size:.035,transparent:true,opacity:.35,depthWrite:false}));scene.add(m);return m})();
+
+/* ---------- A. Recibos: la evidencia ---------- */
+function reciboTex(raw,r){
+  var c=document.createElement('canvas');c.width=512;c.height=832;var x=c.getContext('2d');
+  x.fillStyle='#f3efe3';x.fillRect(0,0,512,832);
+  x.fillStyle='#e9b824';x.fillRect(0,0,512,14);
+  x.fillStyle='#15182b';x.font='700 34px Arial, sans-serif';x.fillText('RECIBO DE LUZ',34,68);
+  x.font='400 17px Arial, sans-serif';x.fillStyle='#5b6074';x.fillText((D.empresa||'').toUpperCase(),34,94);
+  x.fillStyle='#dfdacb';x.fillRect(34,116,444,40);
+  x.fillStyle='#15182b';x.font='700 19px Arial, sans-serif';x.fillText('MES FACTURADO '+MESL[+raw.mes.slice(5,7)-1]+' '+raw.mes.slice(0,4),46,143);
+  x.font='400 16px "Courier New", monospace';x.fillStyle='#3a3f55';
+  x.fillText(fmt(r.kwh,2)+' kWh  x  '+fmt(r.precio,4),46,190);
+  var y=232,rows=(raw.conceptos||[]).slice(0,11);
+  rows.forEach(function(k,i){
+    if(i===0){x.fillStyle='#f6d860';x.fillRect(34,y-24,444,36)}
+    x.fillStyle='#15182b';x.font=(i===0?'700 ':'400 ')+'17px Arial, sans-serif';
+    var nm=k.nombre.length>30?k.nombre.slice(0,29)+'…':k.nombre;x.textAlign='left';x.fillText(nm,46,y);
+    x.textAlign='right';x.font=(i===0?'700 ':'400 ')+'17px "Courier New", monospace';x.fillText(fmt(k.importe),466,y);x.textAlign='left';
+    y+=i===0?46:33;
+  });
+  y+=6;x.fillStyle='#cfcabb';x.fillRect(34,y-24,444,40);x.fillStyle='#15182b';x.font='700 20px Arial, sans-serif';x.fillText('TOTAL DEL MES',46,y+3);
+  x.textAlign='right';x.font='700 21px "Courier New", monospace';x.fillText(fmt(r.total),466,y+3);x.textAlign='left';
+  /* código de barras decorativo */
+  var bx=150,s=+raw.mes.replace('-','');for(var i=0;i<54;i++){s=(s*9301+49297)%233280;var w=1+(s%4);x.fillStyle='#15182b';if(i%2===0)x.fillRect(bx,742,w,52);bx+=w+1}
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=ANISO;return t}
+var recTex=R.map(function(r,i){return reciboTex(RAW[i],r)});
+function paper(tex,w,h){var g=new THREE.PlaneGeometry(w,h,1,14),p=g.attributes.position;
+  for(var i=0;i<p.count;i++){var yy=p.getY(i)/h;p.setZ(i,.012*w*Math.sin(yy*3.4+.6)+.004*w*Math.sin(yy*9))}
+  g.computeVertexNormals();g.rotateX(-Math.PI/2);
+  var m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:tex,color:new THREE.Color(.5,.49,.47),roughness:.95,metalness:0,bumpMap:paperN,bumpScale:.004,side:THREE.DoubleSide,envMapIntensity:.2}));
+  return shadow(m)}
+
+var gRec=G(),recs=[];
+(function(){
+  var step=Math.min(.82,5.2/Math.max(1,n-1||1)),mid=(n-1)/2;
+  R.forEach(function(r,i){var u=i-mid,p=paper(recTex[i],2,3.25),g=new THREE.Group();g.add(p);
+    g.userData={x:u*step,y:.03+i*.05,z:Math.abs(u)*.16-.1,ry:-u*.11};
+    g.position.set(g.userData.x,g.userData.y,g.userData.z);g.rotation.y=g.userData.ry;gRec.add(g);recs.push(g)});
+  contact(gRec,0,0,Math.max(4,(n-1)*step+3.6),5);
+})();
+
+/* ---------- B. Foco: lo que pagas por día ---------- */
+var gBulb=G(),bulb={on:0},halo,filMat,glassMat,bulbLight,ring,ringN=Math.min(T.dias,366),ringState={p:0},bulbBody;
+(function(){
+  bulbBody=new THREE.Group();gBulb.add(bulbBody);
+  var prof=new THREE.SplineCurve([[.43,0],[.45,.22],[.6,.58],[.95,1.04],[1.13,1.55],[1.1,1.95],[.92,2.34],[.6,2.62],[.25,2.76],[.001,2.8]].map(function(a){return new THREE.Vector2(a[0],a[1])})).getPoints(48);
+  glassMat=new THREE.MeshPhysicalMaterial({color:0xffffff,transmission:.94,transparent:true,roughness:.04,metalness:0,clearcoat:1,clearcoatRoughness:.05,
+    envMapIntensity:1.1,depthWrite:false,emissive:0xffa63a,emissiveIntensity:0,side:THREE.DoubleSide});
+  var glass=new THREE.Mesh(new THREE.LatheGeometry(prof,72),glassMat);glass.renderOrder=3;bulbBody.add(glass);
+  var rosca=[];for(var k=0;k<=10;k++)rosca.push(new THREE.Vector2(.41+(k%2?.035:0),-k*.075));rosca.push(new THREE.Vector2(.22,-.86),new THREE.Vector2(.001,-.92));
+  bulbBody.add(shadow(new THREE.Mesh(new THREE.LatheGeometry(rosca,48),metal(0xc9ccd6,{rough:.3,coat:0}))));
+  var zocalo=shadow(new THREE.Mesh(new THREE.CylinderGeometry(.62,.7,.62,48),new THREE.MeshPhysicalMaterial({color:0x14161f,roughness:.45,clearcoat:.6,roughnessMap:roughN,envMapIntensity:.8})));
+  zocalo.position.y=-.62;bulbBody.add(zocalo);
+  /* filamento en espiral + soportes */
+  var pts=[];for(var i=0;i<=120;i++){var u=i/120;pts.push(new THREE.Vector3(-.3+.6*u,1.52+.05*Math.sin(u*Math.PI*18),.05*Math.cos(u*Math.PI*18)))}
+  filMat=new THREE.MeshStandardMaterial({color:0x2a1c10,emissive:0xff9a2e,emissiveIntensity:0,roughness:.6});
+  bulbBody.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),160,.026,6,false),filMat));
+  [-1,1].forEach(function(s){var w=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,1.5,6),metal(0x8d8f99,{rough:.4,coat:0}));w.position.set(s*.3,.77,0);w.rotation.z=s*-.07;bulbBody.add(w)});
+  var gc=document.createElement('canvas');gc.width=gc.height=128;var gx=gc.getContext('2d'),gg=gx.createRadialGradient(64,64,0,64,64,64);
+  gg.addColorStop(0,'rgba(255,214,150,1)');gg.addColorStop(.25,'rgba(255,170,70,.55)');gg.addColorStop(1,'rgba(255,140,40,0)');gx.fillStyle=gg;gx.fillRect(0,0,128,128);
+  halo=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0}));
+  halo.position.set(0,1.52,0);halo.scale.setScalar(3.4);halo.renderOrder=4;bulbBody.add(halo);
+  bulbLight=new THREE.PointLight(0xffb45a,0,22,1.4);bulbLight.position.set(0,1.55,0);bulbBody.add(bulbLight);
+  bulbBody.position.y=.93;
+  contact(gBulb,0,0,2.6,2.6);
+  /* anillo de días sobre la mesa */
+  ring=new THREE.InstancedMesh(new THREE.SphereGeometry(.042,10,10),new THREE.MeshBasicMaterial({color:0xffffff}),ringN);
+  var o=new THREE.Object3D();for(var j=0;j<ringN;j++){var a=j/ringN*Math.PI*2-Math.PI/2;o.position.set(Math.cos(a)*2.55,.045,Math.sin(a)*2.55);o.updateMatrix();ring.setMatrixAt(j,o.matrix)}
+  gBulb.add(ring);
+})();
+var RING_ON=new THREE.Color(2.4,1.4,.3),RING_OFF=new THREE.Color(.09,.1,.19);
+function paintRing(p){for(var i=0;i<ringN;i++)ring.setColorAt(i,i<p?RING_ON:RING_OFF);ring.instanceColor.needsUpdate=true}
+function setBulb(){filMat.emissiveIntensity=9*bulb.on;bulbLight.intensity=6*bulb.on;glassMat.emissiveIntensity=.1*bulb.on;halo.material.opacity=bulb.on}
+paintRing(0);
+
+/* ---------- C. Barras biseladas: consumo mes a mes ---------- */
+var gBars=G(),bars=[],minis=[],BSTEP=1.3,BS=Math.min(1,7.4/(n*BSTEP)),peakBar=null;
+function barGeo(h){var s=new THREE.Shape(),a=.4,r=.09;
+  s.moveTo(-a+r,-a);s.lineTo(a-r,-a);s.quadraticCurveTo(a,-a,a,-a+r);s.lineTo(a,a-r);s.quadraticCurveTo(a,a,a-r,a);
+  s.lineTo(-a+r,a);s.quadraticCurveTo(-a,a,-a,a-r);s.lineTo(-a,-a+r);s.quadraticCurveTo(-a,-a,-a+r,-a);
+  var g=new THREE.ExtrudeGeometry(s,{depth:h,bevelEnabled:true,bevelThickness:.04,bevelSize:.04,bevelSegments:4,curveSegments:8});
+  g.rotateX(-Math.PI/2);g.translate(0,.04,0);return g}
+(function(){
+  gBars.scale.setScalar(BS);
+  R.forEach(function(r,i){
+    var h=Math.max(.12,r.kwh/kMax.kwh*4),x=(i-(n-1)/2)*BSTEP,isMax=n>1&&r===kMax,isMin=n>1&&r===kMin;
+    var m=isMax?metal(0xf0a23a,{rough:.3,emissive:0xff7a1a,ei:0,coat:.6}):isMin?metal(0x39c9c6,{rough:.36}):metal(0xf0b02a,{rough:.33,metal:.8,coat:.5});
+    var b=shadow(new THREE.Mesh(barGeo(h),m));b.position.set(x,0,0);b.scale.y=.001;b.userData.h=h;gBars.add(b);bars.push(b);if(isMax)peakBar=b;
+    contact(gBars,x,0,1.5,1.5);
+    var mini=paper(recTex[i],.74,1.2);mini.position.set(x,.02,1.5);mini.rotation.y=((i*37)%9-4)*.02;mini.userData.y=.02;gBars.add(mini);minis.push(mini);
+    var lt=label(gBars,fmt(r.kwh,1),function(v){v.set(x,(h+.08)*b.scale.y+.42,0)});lt.i=i;
+    var lm=label(gBars,r.lab,function(v){v.set(x,.02,2.4)},true);lm.i=i;
+  });
+})();
+
+/* ---------- D. Monedas: de cada S/ 100 ---------- */
+function coinGeo(H){var r=.5,b=Math.min(.02,H*.25),d=Math.min(.012,H*.2);
+  var p=[[.001,-H/2],[r-b,-H/2],[r,-H/2+b],[r,H/2-b],[r-b,H/2],[r-.07,H/2],[r-.09,H/2-d],[.001,H/2-d]].map(function(a){return new THREE.Vector2(a[0],a[1])});
+  return new THREE.LatheGeometry(p,40)}
+var gCoins=G(),coins=[],stacks=[],CMAT={},CH;
+var CORTO={energia:'Energía',igv:'IGV',fijo:'Fijos',otros:'Otros',evitable:'Por tardanza'};
+(function(){
+  var tipos=TIPOS.filter(function(t){return coinsN[t]>0}),mx=0;tipos.forEach(function(t){mx=Math.max(mx,coinsN[t])});
+  CH=Math.min(.1,4.3/mx);var geo=coinGeo(CH),stepX=tipos.length>4?1.28:1.4;
+  tipos.forEach(function(t,j){
+    CMAT[t]=metal(COLOR[t],{rough:.3,coat:.25});CMAT[t].userData.c=new THREE.Color(COLOR[t]);
+    var x=(j-(tipos.length-1)/2)*stepX,st={t:t,x:x,n:coinsN[t],top:coinsN[t]*CH};stacks.push(st);
+    contact(gCoins,x,0,1.7,1.7);
+    for(var k=0;k<coinsN[t];k++){var c=shadow(new THREE.Mesh(geo,CMAT[t]));
+      c.userData={fy:(k+.5)*CH,k:k,t:t};c.position.set(x+(Math.random()-.5)*.03,c.userData.fy,(Math.random()-.5)*.03);c.rotation.y=Math.random()*6.28;c.visible=false;gCoins.add(c);coins.push(c)}
+    st.ln=label(gCoins,String(coinsN[t]),function(v){v.set(x,st.top+.42,0)});
+    st.lt=label(gCoins,CORTO[t],function(v){v.set(x,.02,1.0)},true);
+  });
+})();
+function coinsReset(){TIPOS.forEach(function(t){if(CMAT[t]){CMAT[t].color.copy(CMAT[t].userData.c);CMAT[t].envMapIntensity=1.15;CMAT[t].emissiveIntensity=0}})}
+
+/* ---------- E. Dos pilas: día barato contra día caro ---------- */
+var gDuo=G(),duo=[],UNIT=1;
+if(n>1)(function(){
+  UNIT=dMax.porDia<=8?.1:dMax.porDia<=40?.5:1;
+  var cmx=Math.max(1,Math.round(dMax.porDia/UNIT)),H=Math.min(.1,4.1/cmx),geo=coinGeo(H);
+  [[dMin,metal(0x39c9c6,{rough:.32}),-1.25],[dMax,metal(0xf0a23a,{rough:.3,emissive:0xff7a1a,ei:0}),1.25]].forEach(function(a){
+    var cnt=Math.max(1,Math.round(a[0].porDia/UNIT)),pile={cs:[],x:a[2],top:cnt*H,mat:a[1]};
+    contact(gDuo,a[2],0,1.7,1.7);
+    for(var k=0;k<cnt;k++){var c=shadow(new THREE.Mesh(geo,a[1]));c.userData.fy=(k+.5)*H;c.position.set(a[2]+(Math.random()-.5)*.03,c.userData.fy,(Math.random()-.5)*.03);c.rotation.y=Math.random()*6.28;c.visible=false;gDuo.add(c);pile.cs.push(c)}
+    pile.ln=label(gDuo,S(a[0].porDia),function(v){v.set(pile.x,pile.top+.42,0)});
+    pile.lt=label(gDuo,a[0].lab,function(v){v.set(pile.x,.02,1.0)},true);
+    duo.push(pile);
+  });
+})();
+
+/* ---------- F. Línea de luz: la tarifa ---------- */
+var gLine=G(),tube,beads=[],lineState={p:0},tubeIdx=0,LP=[],frac=[];
+if(n>1)(function(){
+  gLine.scale.setScalar(BS);
+  var lo=Infinity,hi=-Infinity;R.forEach(function(r){lo=Math.min(lo,r.precio);hi=Math.max(hi,r.precio)});var span=hi-lo||1;
+  R.forEach(function(r,i){LP.push(new THREE.Vector3((i-(n-1)/2)*BSTEP,1+(r.precio-lo)/span*2.8,0))});
+  var path=new THREE.CurvePath(),len=[0];for(var i=1;i<n;i++){path.add(new THREE.LineCurve3(LP[i-1],LP[i]));len.push(len[i-1]+LP[i].distanceTo(LP[i-1]))}
+  frac=len.map(function(l){return l/len[n-1]});
+  tube=new THREE.Mesh(new THREE.TubeGeometry(path,n*28,.04,10,false),new THREE.MeshStandardMaterial({color:0x3a2a08,emissive:0xff9a1a,emissiveIntensity:1.5,roughness:.4}));
+  tubeIdx=tube.geometry.index.count;tube.geometry.setDrawRange(0,0);gLine.add(tube);
+  var postM=new THREE.MeshStandardMaterial({color:0x2c3360,roughness:.5,metalness:.6});
+  R.forEach(function(r,i){var p=LP[i],last=i===n-1;
+    var post=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,p.y,6),postM);post.position.set(p.x,p.y/2,0);gLine.add(post);
+    var bd=shadow(new THREE.Mesh(new THREE.SphereGeometry(last?.17:.13,28,28),last?metal(0xf0a23a,{emissive:0xff8a1a,ei:1.6,rough:.25}):metal(0xd9b24a,{rough:.3})));
+    bd.position.copy(p);bd.scale.setScalar(.001);gLine.add(bd);beads.push(bd);contact(gLine,p.x,0,.7,.7);
+    var a=label(gLine,fmt(r.precio,4),function(v){v.set(p.x,p.y+.5,0)});a.i=i;var b2=label(gLine,r.lab,function(v){v.set(p.x,.02,.7)},true);b2.i=i});
+})();
+
+/* =====================================================================
+   4. CÁMARA: cada lámina tiene un movimiento con intención
+   ===================================================================== */
+var cam={px:0,py:8,pz:8,tx:0,ty:0,tz:0};
+function C(px,py,pz,tx,ty,tz){return {px:px,py:py,pz:pz,tx:tx,ty:ty,tz:tz}}
+var mouse={x:0,y:0,sx:0,sy:0};
+stageEl.addEventListener('pointermove',function(e){var r=stageEl.getBoundingClientRect();mouse.x=(e.clientX-r.left)/r.width-.5;mouse.y=(e.clientY-r.top)/r.height-.5});
+
+/* =====================================================================
+   5. LÁMINAS
+   ===================================================================== */
+function cnt(v,d){return '<span data-count="'+v+'" data-dec="'+(d==null?2:d)+'">0</span>'}
+function fall(tl,c,at,drop,dur){tl.set(c,{visible:true},at);
+  tl.fromTo(c.position,{y:c.userData.fy+drop},{y:c.userData.fy,duration:dur,ease:'power2.in',immediateRender:false},at);
+  tl.fromTo(c.rotation,{x:.16,z:-.12},{x:0,z:0,duration:.34,ease:'power3.out',immediateRender:false},at+dur)}
+function reveal(tl,l,at){tl.to(l,{o:1,duration:.5,ease:'power2.out'},at)}
+var xr=0;stacks.forEach(function(s){if(s.t==='evitable')xr=s.x});
+var stackTop=stacks.reduce(function(a,s){return Math.max(a,s.top)},0);
+var peakX=peakBar?peakBar.position.x*BS:0,peakH=peakBar?peakBar.userData.h*BS:2;
+var SL=[];
+
+/* 0 · La evidencia: los recibos caen sobre la mesa */
+SL.push({g:gRec,cam:[C(0,10.5,7.5,0,0,.2),C(.5,7.4,5.4,0,0,.25)],
+  html:'<p class="kicker" data-a>'+empresa+' · '+periodo+'</p><h1 data-a>Tu luz en <em>'+n+' '+(n>1?'recibos':'recibo')+'</em></h1><p class="sub" data-a>'+fmt(T.kwh,1)+' kWh y '+S(T.total)+' facturados. Esto es lo que dicen los números.</p>',
+  enter:function(tl,t){recs.forEach(function(g,i){var u=g.userData,at=t+.15+i*.17;g.visible=false;tl.set(g,{visible:true},at);
+    tl.fromTo(g.position,{x:u.x*.3,y:6.5,z:u.z+1.2},{x:u.x,y:u.y,z:u.z,duration:.8,ease:'power2.in',immediateRender:false},at);
+    tl.fromTo(g.rotation,{x:-.55,y:u.ry+.5,z:.3},{x:0,y:u.ry,z:0,duration:.8,ease:'power1.out',immediateRender:false},at);
+    tl.to(g.position,{x:u.x+.05*(i%2?1:-1),duration:.5,ease:'power3.out'},at+.8)})}});
+
+/* 1 · El foco se enciende: costo por día */
+SL.push({g:gBulb,cam:[C(3.6,2.9,8.6,0,1.9,0),C(-2.4,2.5,7.6,0,2,0)],
+  html:'<p class="kicker" data-a>Lo que pagas</p><h1 data-a>La luz te cuesta <em>S/&nbsp;'+cnt(T.porDia)+'</em> al día</h1><p class="sub" data-a><strong>'+S(T.total)+'</strong> en <strong>'+T.dias+' días</strong>. Son '+fmt(T.kwhDia,1)+' kWh diarios.</p>',
+  enter:function(tl,t){bulb.on=0;setBulb();ringState.p=0;paintRing(0);
+    tl.to(bulb,{keyframes:[{on:.55,duration:.07},{on:.08,duration:.09},{on:.8,duration:.06},{on:.3,duration:.1},{on:1,duration:.5,ease:'power2.out'}],onUpdate:setBulb},t+.55);
+    tl.to(ringState,{p:ringN,duration:2.6,ease:'power2.inOut',onUpdate:function(){paintRing(ringState.p)}},t+.9)}});
+
+/* 2 · De los recibos a las barras */
+SL.push({g:gBars,cam:[C(-4.6,2.4,9.6,-1.4,1.5,.4),C(peakX+2.6,3,8.8,peakX*.45,1.8,.2)],
+  html:'<p class="kicker" data-a>Tu consumo mes a mes</p>'+(n>1?
+    '<h1 data-a><em>'+kMax.lab+'</em> fue tu pico: '+cnt(kMax.kwh,1)+' kWh</h1><p class="sub" data-a>Es <strong>'+fmt(kMax.kwh/Math.max(kMin.kwh,.1),1)+' veces</strong> lo de '+kMin.lab+' ('+fmt(kMin.kwh,1)+' kWh), tu mes más bajo. Promedio: '+fmt(T.promKwh,1)+' kWh.</p>':
+    '<h1 data-a>'+cnt(kMax.kwh,1)+' kWh en <em>'+kMax.lab+'</em></h1><p class="sub" data-a>Con más recibos se ve la tendencia.</p>'),
+  enter:function(tl,t){
+    minis.forEach(function(m,i){var at=t+.1+i*.09;m.visible=false;tl.set(m,{visible:true},at);
+      tl.fromTo(m.position,{y:3.2,z:2.6},{y:m.userData.y,z:1.5,duration:.6,ease:'power2.in',immediateRender:false},at);
+      tl.fromTo(m.rotation,{x:-.5},{x:0,duration:.6,ease:'power1.out',immediateRender:false},at)});
+    bars.forEach(function(b,i){var at=t+.75+i*.16;b.scale.y=.001;tl.fromTo(b.scale,{y:.001},{y:1,duration:1.25,ease:'expo.out',immediateRender:false},at)});
+    labs.forEach(function(l){if(l.g===gBars)reveal(tl,l,t+(l.el.classList.contains('dim')?.55:1.2)+l.i*.16)});
+    if(peakBar){peakBar.material.emissiveIntensity=0;tl.to(peakBar.material,{emissiveIntensity:1.5,duration:.5,ease:'power2.out'},t+.75+n*.16+.5);
+      tl.to(peakBar.material,{emissiveIntensity:.6,duration:1.4,ease:'sine.inOut'},t+.75+n*.16+1)}}});
+
+/* 3 · De cada S/ 100: las monedas se apilan */
+SL.push({g:gCoins,cam:[C(.6,stackTop+3.4,9.4,0,stackTop*.45,0),C(3.2,stackTop*.55+1.2,10.4,0,stackTop*.46,0)],
+  html:'<p class="kicker" data-a>De cada S/ 100 de tu recibo</p><h1 data-a>Solo <em>S/&nbsp;'+cnt(coinsN.energia,0)+'</em> son energía</h1><div class="chips" data-a>'+
+    TIPOS.filter(function(t){return coinsN[t]>0}).map(function(t){return '<span class="chip"><u style="background:var(--'+t+')"></u>'+NOMBRE[t]+' · '+coinsN[t]+'</span>'}).join('')+'</div>',
+  enter:function(tl,t){coinsReset();coins.forEach(function(c){c.visible=false});
+    var per=Math.min(.034,2.3/Math.max(1,stackTop/CH));
+    coins.forEach(function(c){fall(tl,c,t+.35+c.userData.k*per,5.5,.42)});
+    stacks.forEach(function(s){reveal(tl,s.lt,t+.5);reveal(tl,s.ln,t+.75+s.n*per)})}});
+
+/* 4 · Dos pilas */
+if(n>1&&dMax!==dMin)SL.push({g:gDuo,cam:[C(-3.4,2,8.4,0,1.5,0),C(2.6,2.9,7.8,.5,1.9,0)],
+  html:'<p class="kicker" data-a>No todos los días cuestan igual</p><h1 data-a>De <em>S/&nbsp;'+cnt(dMin.porDia)+'</em> a <em>S/&nbsp;'+cnt(dMax.porDia)+'</em> al día</h1><p class="sub" data-a>'+dMin.largo+' contra '+dMax.largo+': <strong>'+fmt(dMax.porDia/dMin.porDia,1)+' veces</strong> más. Cada moneda vale '+(UNIT<1?Math.round(UNIT*100)+' céntimos':S(UNIT,0))+'.</p>',
+  enter:function(tl,t){duo.forEach(function(p,j){var per=Math.min(.05,1.7/p.cs.length);p.mat.emissiveIntensity=0;
+    p.cs.forEach(function(c,k){c.visible=false;fall(tl,c,t+.35+j*.5+k*per,5,.4)});
+    reveal(tl,p.lt,t+.45+j*.5);reveal(tl,p.ln,t+.75+j*.5+p.cs.length*per);
+    if(j===1)tl.to(p.mat,{emissiveIntensity:.5,duration:.8,ease:'sine.inOut'},t+1.2+p.cs.length*per)})}});
+
+/* 5 · La tarifa: la cámara sigue la línea */
+if(n>1)SL.push({g:gLine,cam:[C(LP[0].x*BS-2.6,2.2,8.2,LP[0].x*BS*.6,1.7,0),C(LP[n-1].x*BS+1.6,LP[n-1].y*BS+.6,7.2,LP[n-1].x*BS*.5,1.9,0)],
+  html:'<p class="kicker" data-a>La tarifa</p><h1 data-a>El kWh '+(pct>=0?'subió':'bajó')+' <em>'+cnt(Math.abs(pct),1)+'%</em></h1><p class="sub" data-a>De S/ '+fmt(first.precio,4)+' a S/ '+fmt(last.precio,4)+'. Cada kWh extra te cuesta <strong>'+S(marginal)+'</strong> con impuestos.</p>',
+  enter:function(tl,t){lineState.p=0;tube.geometry.setDrawRange(0,0);var L=2.4;
+    tl.to(lineState,{p:1,duration:L,ease:'power1.inOut',onUpdate:function(){tube.geometry.setDrawRange(0,Math.floor(lineState.p*tubeIdx/6)*6)}},t+.5);
+    beads.forEach(function(b,i){var at=t+.5+L*invEase(frac[i]);b.scale.setScalar(.001);
+      tl.fromTo(b.scale,{x:.001,y:.001,z:.001},{x:1,y:1,z:1,duration:.55,ease:'back.out(1.4)',immediateRender:false},at)});
+    labs.forEach(function(l){if(l.g===gLine)reveal(tl,l,t+.5+L*invEase(frac[l.i])+(l.el.classList.contains('dim')?0:.15))})}});
+function invEase(f){/* inversa de power1.inOut para sincronizar las cuentas con el trazo */return f<.5?Math.sqrt(f/2):1-Math.sqrt((1-f)/2)}
+
+/* 6 · Lo evitable: acercamiento a la pila roja */
+if(T.b.evitable>0.005)SL.push({g:gCoins,keepX:true,cam:[C(2.6,stackTop*.55+1.2,10.2,0,stackTop*.45,0),C(xr+2.1,coinsN.evitable*CH+1.5,4.8,xr-.25,coinsN.evitable*CH*.5+.15,0)],
+  html:'<p class="kicker" data-a>Lo que pudiste no pagar</p><h1 data-a><em class="red">S/&nbsp;'+cnt(T.b.evitable)+'</em> por pagar tarde</h1><p class="sub" data-a>Cortes, reconexiones e intereses: <strong>'+fmt(T.b.evitable/T.total*100,1)+'%</strong> de todo lo facturado.</p>',
+  enter:function(tl,t){coinsReset();coins.forEach(function(c){c.visible=true;c.position.y=c.userData.fy;c.rotation.x=c.rotation.z=0});
+    TIPOS.forEach(function(k){var m=CMAT[k];if(!m||k==='evitable')return;
+      tl.to(m.color,{r:.035,g:.04,b:.075,duration:1.3,ease:'power2.inOut'},t+.4);tl.to(m,{envMapIntensity:.25,duration:1.3,ease:'power2.inOut'},t+.4)});
+    var ev=CMAT.evitable;ev.emissive.copy(LIN(0xff2a30));
+    tl.to(ev,{emissiveIntensity:.9,duration:.9,ease:'power2.out'},t+1.1);tl.to(ev,{emissiveIntensity:.35,duration:1.6,ease:'sine.inOut'},t+2);
+    stacks.forEach(function(s){if(s.t==='evitable'){reveal(tl,s.ln,t+1.2);reveal(tl,s.lt,t+1.2)}})}});
+
+/* 7 · Cierre: quietud */
+SL.push({g:gBulb,cam:[C(0,2.5,7,0,2,0),C(.4,3.1,9.6,0,1.9,0)],
+  html:'<p class="kicker" data-a>Ahora ya lo sé</p><h1 data-a>Gasto <em>'+S(T.porDia)+'</em> al día en luz. ¿Y tú?</h1><p class="sub" data-a>El detalle mes a mes está más abajo. Hecho con Claude y el skill <strong>luz-del-sur</strong> de @martinenlasnubes.</p>',
+  enter:function(tl,t){bulb.on=1;setBulb();paintRing(ringN);tl.fromTo(bulb,{on:.75},{on:1,duration:2.4,ease:'sine.inOut',onUpdate:setBulb,immediateRender:false},t)}});
+
+var slidesEl=$('#slides'),progEl=$('#progress'),dip=$('#dip'),segs=[];
+SL.forEach(function(s){var el=document.createElement('section');el.className='slide';el.innerHTML=s.html;slidesEl.appendChild(el);s.el=el;
+  var i=document.createElement('i'),b=document.createElement('b');i.appendChild(b);progEl.appendChild(i);segs.push(b)});
+
+var DUR=8,cur=-1,tl=null,auto=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function swap(i){var s=SL[i];
+  SL.forEach(function(x,j){x.el.classList.toggle('on',j===i)});
+  groups.forEach(function(g){g.visible=g===s.g});
+  labs.forEach(function(l){l.o=0});
+  var a=s.cam[0];cam.px=a.px;cam.py=a.py;cam.pz=a.pz;cam.tx=a.tx;cam.ty=a.ty;cam.tz=a.tz;
+  segs.forEach(function(b,j){gsap.set(b,{scaleX:j<i?1:0})})}
+function show(i){
+  i=Math.max(0,Math.min(SL.length-1,i));if(tl)tl.kill();
+  var prev=cur>=0?SL[cur]:null,s=SL[i],t0=prev?.3:0;cur=i;
+  tl=gsap.timeline();
+  if(prev){ /* salida: el texto sube y se va, fundido corto a negro */
+    tl.to(prev.el.querySelectorAll('[data-a]'),{y:-26,opacity:0,duration:.24,stagger:.03,ease:'power2.in'},0);
+    tl.to(labs,{o:0,duration:.2},0);
+    tl.to(dip,{opacity:1,duration:.28,ease:'power2.in'},0)}
+  tl.call(swap,[i],t0);
+  tl.to(dip,{opacity:0,duration:.7,ease:'power2.out'},t0+.02);
+  /* cámara: movimiento largo que frena y deja un momento de quietud */
+  tl.to(cam,Object.assign({duration:DUR*.72,ease:'power2.out'},s.cam[1]),t0+.02);
+  /* texto: entra por líneas, con desenfoque que se asienta */
+  tl.fromTo(s.el.querySelectorAll('[data-a]'),{y:34,opacity:0,filter:'blur(10px)'},{y:0,opacity:1,filter:'blur(0px)',duration:.9,stagger:.16,ease:'power3.out'},t0+.25);
+  s.el.querySelectorAll('[data-count]').forEach(function(el){var o={v:0},to=+el.dataset.count,d=+el.dataset.dec;el.textContent=fmt(0,d);
+    tl.to(o,{v:to,duration:2,ease:'power3.out',onUpdate:function(){el.textContent=fmt(o.v,d)}},t0+.6)});
+  /* énfasis en la cifra cuando termina de contar */
+  var ems=s.el.querySelectorAll('h1 em');
+  if(ems.length)tl.fromTo(ems,{scale:1},{scale:1.07,duration:.28,ease:'power2.out',yoyo:true,repeat:1,stagger:.12},t0+2.55);
+  s.enter(tl,t0);
+  if(auto&&i<SL.length-1){tl.fromTo(segs[i],{scaleX:0},{scaleX:1,duration:DUR,ease:'none',immediateRender:false},t0);tl.call(function(){show(i+1)},null,t0+DUR)}
+  else tl.set(segs[i],{scaleX:1},t0+.05);
+}
+stageEl.addEventListener('click',function(e){var r=stageEl.getBoundingClientRect();
+  if((e.clientX-r.left)/r.width<.28)show(cur-1);else show(cur===SL.length-1?0:cur+1)});
+window.addEventListener('keydown',function(e){
+  if(e.key==='ArrowRight')show(cur+1);else if(e.key==='ArrowLeft')show(cur-1);
+  else if(e.key===' '){e.preventDefault();if(tl)tl.paused(!tl.paused())}});
+
+/* =====================================================================
+   6. POST-PROCESO: profundidad de campo + bloom selectivo
+   ===================================================================== */
+var composer=null,bokeh=null,bloom=null,fxaa=null,W=1,H=1,ds=1,portrait=false;
+if(THREE.EffectComposer&&THREE.RenderPass&&THREE.ShaderPass&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader){
+  composer=new THREE.EffectComposer(renderer);composer.addPass(new THREE.RenderPass(scene,camera));
+  if(THREE.BokehPass){bokeh=new THREE.BokehPass(scene,camera,{focus:9,aperture:.0016,maxblur:.0065,width:512,height:512});composer.addPass(bokeh)}
+  bloom=new THREE.UnrealBloomPass(new THREE.Vector2(512,512),.5,.5,.86);composer.addPass(bloom);
+  composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
+  if(THREE.FXAAShader){fxaa=new THREE.ShaderPass(THREE.FXAAShader);composer.addPass(fxaa)}
+}
+function resize(){W=stageEl.clientWidth;H=stageEl.clientHeight;var a=W/H;
+  renderer.setPixelRatio(PR);renderer.setSize(W,H,false);
+  camera.aspect=a;camera.fov=a<1?46:35;
+  /* el 3D se desplaza para dejar el texto en zona segura: abajo en vertical, a la derecha en horizontal */
+  if(a<1)camera.setViewOffset(W,H,0,-H*.15,W,H);else camera.setViewOffset(W,H,-W*.19,H*.02,W,H);
+  camera.updateProjectionMatrix();
+  var need=a<1?.54:.5;portrait=a<1; /* medio ancho útil por unidad de distancia que pide el encuadre */
+  ds=Math.max(1,need/(Math.tan(camera.fov*Math.PI/360)*a*(a<1?1:.62)));
+  if(composer){composer.setPixelRatio(PR);composer.setSize(W,H);
+    if(bokeh){bokeh.renderTargetDepth.setSize(W*PR,H*PR);bokeh.uniforms.aspect.value=a}
+    if(fxaa)fxaa.material.uniforms.resolution.value.set(1/(W*PR),1/(H*PR))}
+}
+window.addEventListener('resize',resize);resize();
+
+/* =====================================================================
+   7. BUCLE: cámara con deriva y paralaje, foco que sigue al sujeto
+   ===================================================================== */
+var clock=new THREE.Clock(),T3=new THREE.Vector3(),fr=0,ft=0,tier=0;
+function frame(){
+  var dt=Math.min(clock.getDelta(),.1),t=clock.elapsedTime;
+  mouse.sx+=(mouse.x-mouse.sx)*.04;mouse.sy+=(mouse.y-mouse.sy)*.04;
+  /* en vertical el sujeto se mantiene centrado: menos recorrido lateral */
+  var tx=portrait&&!(SL[cur]&&SL[cur].keepX)?cam.tx*.3:cam.tx,ox=(cam.px-cam.tx)*(portrait?.45:1);
+  T3.set(tx,cam.ty,cam.tz);
+  camera.position.set(tx+ox*ds+Math.sin(t*.31)*.07-mouse.sx*.55,
+                      Math.max(.5,cam.ty+(cam.py-cam.ty)*ds+Math.cos(t*.27)*.045+mouse.sy*.3),
+                      cam.tz+(cam.pz-cam.tz)*ds);
+  camera.lookAt(T3);
+  if(bokeh)bokeh.uniforms.focus.value=camera.position.distanceTo(T3);
+  bulbBody.rotation.y=t*.12;
+  if(bulb.on>.9){var fl=1+Math.sin(t*23)*.012+Math.sin(t*7.3)*.02;filMat.emissiveIntensity=9*bulb.on*fl}
+  dust.rotation.y=t*.012;dust.position.y=Math.sin(t*.15)*.2;
+  if(composer)composer.render(dt);else renderer.render(scene,camera);
+  for(var i=0;i<labs.length;i++){var l=labs[i];
+    if(!l.g.visible||l.o<.01){if(l.el.style.opacity!=='0')l.el.style.opacity='0';continue}
+    l.fn(V);l.g.localToWorld(V);V.project(camera);
+    l.el.style.left=((V.x*.5+.5)*W).toFixed(1)+'px';l.el.style.top=((-V.y*.5+.5)*H).toFixed(1)+'px';l.el.style.opacity=l.o.toFixed(2)}
+  /* calidad adaptativa: si no llega a ~45 fps, baja efectos por niveles */
+  fr++;ft+=dt;if(ft>2.5){var fps=fr/ft;fr=0;ft=0;
+    if(fps<45&&tier<3&&!document.hidden){tier++;
+      if(tier===1&&bokeh)bokeh.enabled=false;
+      else if(tier<=2){PR=1;resize()}
+      else{renderer.shadowMap.enabled=false;key.castShadow=false}}}
+  requestAnimationFrame(frame);
+}
+/* los colores se escribieron en sRGB: se pasan a lineal una sola vez */
+(function(){var seen=[];scene.traverse(function(o){
+  if(o.isLight&&o.color)o.color.convertSRGBToLinear();
+  var m=o.material;if(!m||seen.indexOf(m)>=0||m===ring.material)return;seen.push(m);
+  if(m.color&&!m.map)m.color.convertSRGBToLinear();if(m.emissive)m.emissive.convertSRGBToLinear()});
+  TIPOS.forEach(function(k){if(CMAT[k])CMAT[k].userData.c.copy(CMAT[k].color)})})();
+/* precalentado: compila materiales y sube texturas antes de empezar, para que ninguna escena dé tirones */
+dip.style.opacity=1;
+groups.forEach(function(g){g.visible=true});
+renderer.compile(scene,camera);
+cam.px=0;cam.py=6;cam.pz=16;cam.tx=0;cam.ty=1.5;cam.tz=0;
+camera.position.set(0,6,16*ds);camera.lookAt(0,1.5,0);
+coins.forEach(function(c){c.visible=true});duo.forEach(function(p){p.cs.forEach(function(c){c.visible=true})});
+if(tube)tube.geometry.setDrawRange(0,tubeIdx);
+if(composer)composer.render(.016);else renderer.render(scene,camera);
+if(tube)tube.geometry.setDrawRange(0,0);
+groups.forEach(function(g){g.visible=false});
+requestAnimationFrame(function(){requestAnimationFrame(function(){show(0);frame()})});
+})();
+</script>
+</body>
+</html>
